@@ -1,0 +1,8 @@
+# Dependencies
+node_modules/
+
+# User uploads
+uploads/
+
+# Local data files
+files.json
