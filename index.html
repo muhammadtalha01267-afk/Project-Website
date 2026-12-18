@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My Project - Talha</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#16181d;--muted:#6b7280;--line:#e5e7eb;--accent:#4f46e5;--on:#fff;--danger:#dc2626;--badge:#eef2ff;--badge-t:#4338ca;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--text:#eef0f4;--muted:#9aa3b2;--line:#262b36;--accent:#818cf8;--on:#0f1115;--danger:#f87171;--badge:#23264a;--badge-t:#c7d2fe;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text); font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5}
+main{max-width:760px;margin:0 auto;padding:56px 20px 40px}
+header{text-align:center;margin-bottom:36px}
+h1{font-size:clamp(28px,5vw,40px);font-weight:700;letter-spacing:-.02em;margin:0 0 8px}
+header p{margin:0;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.row{display:flex;align-items:center;gap:14px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.badge{flex:none;width:44px;height:44px;border-radius:12px;background:var(--badge);color:var(--badge-t);display:grid;place-items:center;font-size:11px;font-weight:700;text-transform:uppercase}
+.info{flex:1;min-width:0}
+.name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{color:var(--muted);font-size:13px}
+.btn{appearance:none;border:0;cursor:pointer;font:inherit;font-weight:600;font-size:14px;padding:9px 16px;border-radius:10px;background:var(--accent);color:var(--on);text-decoration:none;display:inline-block}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);padding:8px 12px}
+.btn.ghost.danger{color:var(--danger);border-color:var(--danger)}
+.actions{display:flex;gap:8px;flex:none}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+#admin{margin-bottom:20px}
+.drop{display:block;border:2px dashed var(--line);border-radius:16px;padding:28px 20px;text-align:center;color:var(--muted);background:var(--card);cursor:pointer}
+.drop.over,.drop:hover{border-color:var(--accent);color:var(--text)}
+.drop strong{color:var(--accent)}
+.drop input{display:none}
+#status{margin-top:10px;font-size:14px;color:var(--muted);text-align:center;min-height:20px}
+#status.err{color:var(--danger)}
+footer{text-align:center;color:var(--muted);font-size:13px;margin-top:28px}
+@media(max-width:480px){.row{flex-wrap:wrap}.actions{width:100%;justify-content:flex-end}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>My Project - Talha</h1>
+    <p>Browse the files below and download what you need.</p>
+  </header>
+  <section id="admin" hidden></section>
+  <section class="card" id="list"></section>
+  <footer id="count"></footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let isAdmin = false;
+let statusEl;
+
+const fmtSize = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1) + ' KB' : n < 1073741824 ? (n/1048576).toFixed(1) + ' MB' : (n/1073741824).toFixed(2) + ' GB';
+const fmtDate = (s) => new Date(s).toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'});
+const ext = (n) => { const i = n.lastIndexOf('.'); return i > -1 && i < n.length - 1 ? n.slice(i + 1, i + 5) : 'file'; };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const setStatus = (m, err) => { if (statusEl) { statusEl.textContent = m || ''; statusEl.className = err ? 'err' : ''; } };
+
+async function loadFiles() {
+  const files = await (await fetch('/api/files')).json();
+  const list = $('list');
+  list.replaceChildren();
+  if (!files.length) {
+    list.appendChild(el('div', 'empty', isAdmin ? 'No files yet. Add your first file above.' : 'No files have been added yet. Check back soon.'));
+    $('count').textContent = '';
+    return;
+  }
+  files.forEach((f) => {
+    const row = el('div', 'row');
+    row.appendChild(el('div', 'badge', ext(f.name)));
+    const info = el('div', 'info');
+    info.appendChild(el('div', 'name', f.name));
+    info.appendChild(el('div', 'meta', fmtSize(f.size) + ' · ' + fmtDate(f.added)));
+    row.appendChild(info);
+    const actions = el('div', 'actions');
+    const a = el('a', 'btn', 'Download');
+    a.href = '/download/' + encodeURIComponent(f.id);
+    actions.appendChild(a);
+    if (isAdmin) {
+      const del = el('button', 'btn ghost', 'Delete');
+      let armed = false, t;
+      del.onclick = async () => {
+        if (!armed) {
+          armed = true; del.textContent = 'Confirm?'; del.classList.add('danger');
+          t = setTimeout(() => { armed = false; del.textContent = 'Delete'; del.classList.remove('danger'); }, 3000);
+          return;
+        }
+        clearTimeout(t);
+        const r = await fetch('/api/files/' + f.id, { method: 'DELETE' });
+        if (!r.ok) setStatus('Could not delete.', true);
+        loadFiles();
+      };
+      actions.appendChild(del);
+    }
+    row.appendChild(actions);
+    list.appendChild(row);
+  });
+  $('count').textContent = files.length + (files.length === 1 ? ' file' : ' files');
+}
+
+async function upload(fileList) {
+  const picked = [...fileList];
+  if (!picked.length) return;
+  const fd = new FormData();
+  picked.forEach((f) => fd.append('files', f));
+  setStatus('Uploading ' + picked.length + (picked.length === 1 ? ' file…' : ' files…'));
+  try {
+    const r = await fetch('/api/files', { method: 'POST', body: fd });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Upload failed');
+    setStatus('Done.');
+    loadFiles();
+  } catch (e) { setStatus(e.message, true); }
+}
+
+function showUploader() {
+  isAdmin = true;
+  const box = $('admin');
+  box.replaceChildren();
+  box.hidden = false;
+  const label = el('label', 'drop');
+  const t = el('div');
+  t.appendChild(el('strong', null, 'Click to add files'));
+  t.appendChild(document.createTextNode(' or drag and drop (Word, Excel, PDF, anything)'));
+  label.appendChild(t);
+  const input = document.createElement('input');
+  input.type = 'file'; input.multiple = true;
+  input.onchange = () => { upload(input.files); input.value = ''; };
+  label.appendChild(input);
+  label.ondragover = (e) => { e.preventDefault(); label.classList.add('over'); };
+  label.ondragleave = () => label.classList.remove('over');
+  label.ondrop = (e) => { e.preventDefault(); label.classList.remove('over'); upload(e.dataTransfer.files); };
+  box.appendChild(label);
+  statusEl = el('div'); statusEl.id = 'status';
+  box.appendChild(statusEl);
+  loadFiles();
+}
+
+fetch('/api/me').then((r) => r.json()).then((m) => { if (m.admin) showUploader(); else loadFiles(); }).catch(loadFiles);
+</script>
+</body>
+</html>
